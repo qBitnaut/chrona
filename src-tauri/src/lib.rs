@@ -14,6 +14,17 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // GTK ignores our sizing on a non-resizable window, and tao re-applies the
+    // configured `resizable` on the first configure event, undoing any runtime
+    // set_resizable(true). So it has to be true from creation. Not on Windows,
+    // where it would add resize borders.
+    #[cfg(not(windows))]
+    for window in &mut context.config_mut().app.windows {
+        window.resizable = true;
+    }
+
     tauri::Builder::default()
         // single-instance MUST be registered first: a second launch focuses the
         // running widget instead of spawning a duplicate.
@@ -117,6 +128,6 @@ pub fn run() {
                 _ => {}
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Chrona");
 }
