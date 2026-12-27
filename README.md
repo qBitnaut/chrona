@@ -77,8 +77,9 @@ distros (unpack, run `./install.sh`), or the `.deb` / `.rpm`. Needs
 By default Chrona shows weather for a city you set in Settings — search for it
 and pick the exact match. You can also let it detect your approximate location
 by IP. Weather comes from the US National Weather Service (with official severe
-alerts) and Open-Meteo elsewhere; if you're ever offline it shows clearly-marked
-sample data.
+alerts) and Open-Meteo elsewhere; if you're ever offline it keeps showing the
+last conditions it received, marked with when they were updated, and retries
+until the connection is back.
 
 ## Building from source
 

@@ -3,27 +3,6 @@
 // A <WeatherScene> fills its positioned parent (position:absolute; inset:0).
 import React from "react";
 
-// ── Open-Meteo weather_code → internal condition ─────────────────────────────
-export function codeToCondition(code) {
-  const c = Number(code);
-  if (c === 0) return "clear";
-  if (c === 1 || c === 2) return "partly";
-  if (c === 3) return "overcast";
-  if (c === 45 || c === 48) return "fog";
-  if (c >= 51 && c <= 55) return "drizzle";
-  if (c === 56 || c === 57) return "sleet";
-  if (c === 61 || c === 63) return "rain";
-  if (c === 65) return "heavy-rain";
-  if (c === 66 || c === 67) return "sleet";
-  if (c >= 71 && c <= 75) return "snow";
-  if (c === 77) return "snow";
-  if (c >= 80 && c <= 81) return "rain";
-  if (c === 82) return "heavy-rain";
-  if (c === 85 || c === 86) return "snow";
-  if (c >= 95) return "thunder";
-  return "partly";
-}
-
 export function conditionLabel(cond, isDay) {
   const m = {
     clear: isDay ? "Clear" : "Clear night",
@@ -37,11 +16,13 @@ export function conditionLabel(cond, isDay) {
     snow: "Snow",
     thunder: "Thunderstorm",
     windy: "Windy",
-    icy: "Freeze warning",
-    heat: "Heat advisory",
-    tornado: "Tornado warning",
-    flood: "Flood warning",
+    // official warnings are named by the NWS alert itself, never from here
+    icy: "Freezing",
+    heat: "Extreme heat",
+    tornado: "Tornado",
+    flood: "Flood",
     blizzard: "Blizzard",
+    none: "—", // no reading yet
   };
   return m[cond] || "Partly cloudy";
 }
@@ -72,7 +53,7 @@ function Cloud({ scale = 1, tint, opacity = 1, dark = false, style }) {
 }
 
 // ── Particle canvas (rain / drizzle / snow / sleet) ──────────────────────────
-function Precip({ kind, level }) {
+function Precip({ kind, level, paused }) {
   const ref = React.useRef(null);
   const rafRef = React.useRef(0);
   React.useEffect(() => {
@@ -110,7 +91,9 @@ function Precip({ kind, level }) {
         sleetSnow: kind === "sleet" ? Math.random() < 0.5 : snow,
       };
     }
-    const ro = new ResizeObserver(resize);
+    // resizing clears the canvas, so a paused one needs its still frame redrawn
+    // (the observer also fires once on observe)
+    const ro = new ResizeObserver(() => { resize(); if (paused) frame(performance.now()); });
     ro.observe(canvas.parentElement);
     resize();
 
@@ -159,20 +142,20 @@ function Precip({ kind, level }) {
         }
       }
       ctx.globalAlpha = 1;
-      rafRef.current = requestAnimationFrame(frame);
+      if (!paused) rafRef.current = requestAnimationFrame(frame);
     }
     const onVis = () => {
       if (document.hidden) cancelAnimationFrame(rafRef.current);
-      else rafRef.current = requestAnimationFrame(frame);
+      else if (!paused) rafRef.current = requestAnimationFrame(frame);
     };
     document.addEventListener("visibilitychange", onVis);
-    rafRef.current = requestAnimationFrame(frame);
+    if (!paused) rafRef.current = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(rafRef.current);
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [kind, level]);
+  }, [kind, level, paused]);
   if (kind === "none" || level === "off") return null;
   return <canvas ref={ref} className="wx-canvas" />;
 }
@@ -310,7 +293,7 @@ function Heat({ level }) {
 }
 
 // ── Tornado (animated canvas vortex + base dust) ─────────────────────────────
-function TornadoFx({ level }) {
+function TornadoFx({ level, paused }) {
   const ref = React.useRef(null);
   const rafRef = React.useRef(0);
   React.useEffect(() => {
@@ -325,7 +308,8 @@ function TornadoFx({ level }) {
       canvas.style.width = w + "px"; canvas.style.height = h + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    const ro = new ResizeObserver(resize); ro.observe(canvas.parentElement); resize();
+    const ro = new ResizeObserver(() => { resize(); if (paused) frame(performance.now()); });
+    ro.observe(canvas.parentElement); resize();
 
     // soft smoke puffs (light / mid / dark) — overlapping, they read as organic texture
     function puff(rgb) {
@@ -393,27 +377,27 @@ function TornadoFx({ level }) {
         ctx.drawImage(puffMid, x - size / 2, y - size / 2, size, size);
       }
       ctx.globalAlpha = 1;
-      rafRef.current = requestAnimationFrame(frame);
+      if (!paused) rafRef.current = requestAnimationFrame(frame);
     }
     const onVis = () => {
       if (document.hidden) cancelAnimationFrame(rafRef.current);
-      else rafRef.current = requestAnimationFrame(frame);
+      else if (!paused) rafRef.current = requestAnimationFrame(frame);
     };
     document.addEventListener("visibilitychange", onVis);
-    rafRef.current = requestAnimationFrame(frame);
+    if (!paused) rafRef.current = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(rafRef.current); ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [level]);
+  }, [level, paused]);
   return <canvas ref={ref} className="wx-canvas" />;
 }
 
-function Tornado({ level }) {
+function Tornado({ level, paused }) {
   return (
     <div className="wx-tornado">
       <div className="wx-twist-cloud" />
-      <TornadoFx level={level} />
+      <TornadoFx level={level} paused={paused} />
       <div className="wx-twist-dust" />
     </div>
   );
@@ -445,7 +429,7 @@ function Whiteout() {
 }
 
 // ── Main scene ────────────────────────────────────────────────────────────────
-export function WeatherScene({ condition = "partly", isDay = true, level = "max", dark = false, flash = 0 }) {
+export function WeatherScene({ condition = "partly", isDay = true, level = "max", paused = false, dark = false, flash = 0 }) {
   const lvl = level; // 'off' | 'low' | 'med' | 'max'
   const showClouds = ["partly", "overcast", "fog", "drizzle", "rain", "heavy-rain", "sleet", "snow", "thunder", "windy", "icy", "flood", "blizzard"].includes(condition);
   const heavyCloud = ["overcast", "rain", "heavy-rain", "thunder", "flood", "blizzard"].includes(condition);
@@ -498,7 +482,7 @@ export function WeatherScene({ condition = "partly", isDay = true, level = "max"
 
       {condition === "fog" && lvl !== "off" && <Fog />}
 
-      <Precip kind={precip} level={lvl} />
+      <Precip kind={precip} level={lvl} paused={paused} />
 
       {condition === "thunder" && lvl !== "off" && (
         <>
@@ -513,7 +497,7 @@ export function WeatherScene({ condition = "partly", isDay = true, level = "max"
       {condition === "windy" && lvl !== "off" && <WindStreaks />}
       {condition === "icy" && lvl !== "off" && <Ice level={lvl} />}
       {condition === "heat" && <Heat level={lvl} />}
-      {condition === "tornado" && lvl !== "off" && <Tornado level={lvl} />}
+      {condition === "tornado" && lvl !== "off" && <Tornado level={lvl} paused={paused} />}
       {condition === "flood" && <Flood />}
       {condition === "blizzard" && lvl !== "off" && <Whiteout />}
     </div>

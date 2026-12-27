@@ -6,8 +6,9 @@ import {
   useClock, resolveTheme, phaseForHour, PHASES,
   TimeBlock, MetaLine, TZExt, WeatherBlock, WxStats,
 } from "./clock-widget.jsx";
-import { codeToCondition, useLightning } from "./weather-fx.jsx";
+import { useLightning } from "./weather-fx.jsx";
 import { useWeather } from "../lib/weather.js";
+import { useOnBattery } from "../lib/power.js";
 import { useSettings, setSetting, DEFAULTS, IS_LINUX } from "../lib/settings.js";
 import {
   widthForSize, sizeForWidth, setWindowSize, startDragging, showContextMenu,
@@ -23,17 +24,17 @@ const FONT = {
 };
 const WEIGHT = { thin: 300, light: 300, regular: 400, medium: 500, bold: 700 };
 const DAY_PHASES = ["sunrise", "morning", "midday", "afternoon", "golden"];
+// Past this age a reading's day/night flag is ignored in favour of the clock.
+const STALE_DAYLIGHT_MS = 3 * 60 * 60 * 1000;
+const NO_DATA = {};
 
-// Upgrade a base condition to a severe-weather advisory from live readings.
-// (The Rust layer already applies official NWS alert overrides; this catches
-// the threshold cases that have no active alert. It's idempotent on conditions
-// that are already severe.)
+// Upgrade a base condition to a severe-weather scene from live readings, for
+// when there is no official NWS alert. These carry neutral labels.
 function deriveLive(cond, d) {
   const t = d.tempF, w = d.windMph;
   if (cond === "snow" && w >= 28) return "blizzard";
   if ((cond === "clear" || cond === "partly") && t >= 100) return "heat";
   if (t <= 30 && ["clear", "partly", "overcast", "fog"].includes(cond)) return "icy";
-  if (cond === "heavy-rain" && w >= 30) return "flood";
   if (["clear", "partly", "overcast"].includes(cond) && w >= 25) return "windy";
   return cond;
 }
@@ -73,23 +74,31 @@ export default function App() {
   const [settings] = useSettings();
   const t = settings || DEFAULTS;
   const now = useClock();
-  const { data, status, refresh } = useWeather();
+  const { data: reading, status, refresh } = useWeather();
+  const data = reading || NO_DATA;
 
   // condition + day/night + phase resolution (live or preview)
-  const base = data.condition || codeToCondition(data.code);
-  const liveCond = deriveLive(base, data);
+  const base = data.condition || "none"; // "none" draws an empty, neutral scene
+  // an alert can outlive its expiry in the cached reading while we're offline
+  const alert = t.wxDemo === "live" && data.alert && now < data.alert.expires ? data.alert : null;
+  // an alert without a condition (Tornado Watch) only labels the observed scene
+  const liveCond = alert?.condition || deriveLive(base, data);
   const condition = t.wxDemo === "live" ? liveCond : t.wxDemo;
   const autoPhase = phaseForHour(now.getHours());
   const phaseKey = t.tod === "auto" ? autoPhase : t.tod;
   let isDay;
   if (t.dayNight !== "auto") isDay = t.dayNight === "day";
-  else if (t.tod !== "auto") isDay = DAY_PHASES.includes(phaseKey);
+  else if (t.tod !== "auto" || !reading || now - data.updated > STALE_DAYLIGHT_MS)
+    isDay = DAY_PHASES.includes(phaseKey);
   else isDay = data.isDay;
 
   const theme = resolveTheme(phaseKey, condition, isDay);
   const dark = t.theme === "auto" ? !isDay : t.theme === "dark";
   const useC = t.units === "metric";
-  const flash = useLightning(condition === "thunder" && t.animLevel !== "off");
+  const onBattery = useOnBattery(t.pauseOnBattery);
+  const paused = onBattery && t.animLevel !== "off";
+  const motion = t.animLevel === "off" ? " still" : paused ? " paused" : "";
+  const flash = useLightning(condition === "thunder" && !motion);
 
   // ── native window: width from size%, auto-fit height to content ──────────
   const rootRef = React.useRef(null);
@@ -222,13 +231,24 @@ export default function App() {
     showWind: t.showWind, showSun: t.showSun,
   };
 
-  const lastUpd = new Date(data.updated).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const lastDate = new Date(data.updated).toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+  let statusText = status === "loading" ? "Updating…" : "No data";
+  let stamp = "";
+  if (reading) {
+    const at = new Date(data.updated);
+    const lastUpd = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const lastDate = at.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+    stamp = `· ${lastDate} @ ${lastUpd}`;
+    if (status === "live") statusText = "Live";
+    else if (status === "offline") {
+      statusText = "Offline";
+      stamp = `· last updated ${lastDate} @ ${lastUpd}`;
+    }
+  }
 
   return (
     <div
       ref={rootRef}
-      className={`widget${t.pinned ? " pinned" : ""}`}
+      className={`widget${t.pinned ? " pinned" : ""}${motion}`}
       data-dark={dark ? 1 : 0}
       data-font={t.font}
       style={widgetStyle}
@@ -251,7 +271,8 @@ export default function App() {
             <MetaLine now={now} place={data.place} region={data.region}
                       tempF={data.tempF} useC={useC} showTemp={t.showTemp} />
           </div>
-          <WeatherBlock condition={condition} isDay={isDay} level={t.animLevel}
+          <WeatherBlock condition={condition} isDay={isDay} level={t.animLevel} paused={paused}
+                        label={alert?.event}
                         dark={dark} accent={theme.accent} data={data} useC={useC} flash={flash} />
         </div>
 
@@ -260,10 +281,10 @@ export default function App() {
         {t.showUpdated && (
           <div className="wfoot">
             <span className="wstatus">
-              <span className={`wdot ${status === "mock" ? "mock" : ""}`}></span>
-              {status === "live" ? "Live" : status === "loading" ? "Updating…" : "Sample data"}
+              <span className={`wdot${status === "offline" ? " offline" : ""}`}></span>
+              {statusText}
             </span>
-            <span>· {lastDate} @ {lastUpd}</span>
+            {stamp && <span>{stamp}</span>}
           </div>
         )}
       </div>

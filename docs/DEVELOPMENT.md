@@ -60,6 +60,7 @@ src/
   lib/
     settings.js                  tauri-plugin-store wrapper + useSettings() hook
     weather.js                   useWeather() — talks to Rust over IPC + events
+    power.js                     useOnBattery() — polls the battery state
     window.js                    width<->size%, setSize, drag, context-menu helpers
 src-tauri/
   src/
@@ -69,6 +70,7 @@ src-tauri/
     menu.rs                      context menu + tray
     window_fx.rs                 Mica/Acrylic material + rounded-corner region
     updater.rs                   update check / auto-update
+    power.rs                     on-battery detection (Linux sysfs, Windows API)
   tauri.conf.json                window config, bundle, updater
   capabilities/default.json      IPC permissions
 scripts/package-linux.sh         Linux tarball for rolling distros

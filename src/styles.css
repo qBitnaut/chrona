@@ -170,7 +170,7 @@ body.widget-window {
   margin-top: 2cqw; font-size: 2.1cqw; color: var(--ink-2); opacity: .55; }
 .wstatus { display: inline-flex; align-items: center; gap: .9cqw; }
 .wdot { width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: #57c977; }
-.wdot.mock { background: #e0a24a; }
+.wdot.offline { background: #e0a24a; }
 
 /* hover controls */
 .wctl { position: absolute; top: 2.4cqw; right: 2.8cqw; z-index: 6; display: flex; gap: 1.4cqw;
@@ -346,6 +346,10 @@ body.widget-window {
 .wx[data-cond="tornado"] .wx-ambient { background: radial-gradient(82% 82% at 50% 20%, rgba(90,96,110,.32), transparent 80%); }
 .wx[data-cond="flood"] .wx-ambient { background: radial-gradient(82% 72% at 60% 26%, rgba(90,130,180,.22), transparent 76%); }
 .wx[data-cond="windy"] .wx-ambient { background: radial-gradient(75% 65% at 60% 28%, rgba(200,220,240,.16), transparent 74%); }
+
+/* animation "Off" stops everything; on battery it freezes in place */
+.widget.still *, .widget.still *::before, .widget.still *::after { animation: none !important; }
+.widget.paused *, .widget.paused *::before, .widget.paused *::after { animation-play-state: paused !important; }
 
 /* ── reflow breakpoints ───────────────────────────────────────────────── */
 @container wx (max-width: 400px) {

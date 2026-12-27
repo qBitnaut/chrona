@@ -143,13 +143,8 @@ export function useClock() {
   return now;
 }
 
-// ── Mock data (used until the first live payload arrives / offline fallback) ──
-export const MOCK = {
-  place: "Fort Worth", region: "TX",
-  tempF: 81, feelsLikeF: 84, hiF: 88, loF: 67, code: 2, condition: "partly", isDay: true,
-  humidity: 41, windMph: 9, sunrise: "6:21 AM", sunset: "8:34 PM",
-  updated: Date.now(), mock: true,
-};
+// Display temperature in the chosen unit; "--" until there is a reading.
+const toUnit = (f, useC) => f == null ? "--" : useC ? Math.round((f - 32) * 5 / 9) : f;
 
 // ── Presentational: big time ──────────────────────────────────────────────────
 export function TimeBlock({ now, h24, seconds }) {
@@ -192,12 +187,12 @@ export function MetaLine({ now, place, region, tempF, useC, showTemp }) {
   const wd = now.toLocaleDateString("en-US", { weekday: "short" });
   const dd = now.toLocaleDateString("en-US", { day: "2-digit" });
   const mo = now.toLocaleDateString("en-US", { month: "short" });
-  const temp = useC ? Math.round((tempF - 32) * 5 / 9) : tempF;
+  const temp = toUnit(tempF, useC);
   return (
     <div className="meta">
       <span className="meta-main">
         <span className="meta-date">{wd}, {dd} {mo}</span>
-        <span className="meta-sep">·</span>
+        {place && <span className="meta-sep">·</span>}
         {place}{region ? `, ${region}` : ""}
       </span>
       {showTemp && <span className="meta-temp">{temp}°</span>}
@@ -231,18 +226,18 @@ export function TZExt({ now, zoneIds, seconds, accent }) {
 }
 
 // ── Presentational: weather block (scene + temp/condition/hi-lo) ──────────────
-export function WeatherBlock({ condition, isDay, level, dark, accent, data, useC, flash }) {
-  const conv = (f) => useC ? Math.round((f - 32) * 5 / 9) : f;
+export function WeatherBlock({ condition, isDay, level, paused, label, dark, accent, data, useC, flash }) {
+  const conv = (f) => toUnit(f, useC);
   return (
     <div className="weather">
       <div className="wx-stage">
-        <WeatherScene condition={condition} isDay={isDay} level={level} dark={dark} flash={flash} />
+        <WeatherScene condition={condition} isDay={isDay} level={level} paused={paused} dark={dark} flash={flash} />
       </div>
       <div className="wx-info">
         <div className="wx-temp" style={{ "--ac": accent }}>
           {conv(data.tempF)}<span className="wx-deg">°</span>
         </div>
-        <div className="wx-cond">{conditionLabel(condition, isDay)}</div>
+        <div className="wx-cond">{label || conditionLabel(condition, isDay)}</div>
         <div className="wx-hilo">
           <span className="wx-hi">H {conv(data.hiF)}°</span>
           <span className="wx-lo">L {conv(data.loF)}°</span>
@@ -257,14 +252,17 @@ export function WeatherBlock({ condition, isDay, level, dark, accent, data, useC
 // uncluttered; wraps onto more lines only when it truly runs out of width.
 export function WxStats({ data, useC, opts, isDay }) {
   if (!(opts.showFeels || opts.showHumidity || opts.showWind || opts.showSun)) return null;
-  const conv = (f) => useC ? Math.round((f - 32) * 5 / 9) : f;
-  const wind = opts.units === "metric" ? `${Math.round(data.windMph * 1.609)} km/h` : `${data.windMph} mph`;
+  const conv = (f) => toUnit(f, useC);
+  const mph = data.windMph;
+  const wind = opts.units === "metric"
+    ? `${mph == null ? "--" : Math.round(mph * 1.609)} km/h`
+    : `${mph ?? "--"} mph`;
   return (
     <div className="wx-stats">
       {opts.showFeels && <span title="Feels like"><WxIcon kind="feels" />Feels {conv(data.feelsLikeF ?? data.tempF)}°</span>}
-      {opts.showHumidity && <span title="Humidity"><WxIcon kind="humidity" />{data.humidity}%</span>}
+      {opts.showHumidity && <span title="Humidity"><WxIcon kind="humidity" />{data.humidity ?? "--"}%</span>}
       {opts.showWind && <span title="Wind"><WxIcon kind="wind" />{wind}</span>}
-      {opts.showSun && <span title={isDay ? "Sunset" : "Sunrise"}><WxIcon kind={isDay ? "sunset" : "sunrise"} />{isDay ? data.sunset : data.sunrise}</span>}
+      {opts.showSun && <span title={isDay ? "Sunset" : "Sunrise"}><WxIcon kind={isDay ? "sunset" : "sunrise"} />{(isDay ? data.sunset : data.sunrise) || "--"}</span>}
     </div>
   );
 }

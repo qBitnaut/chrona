@@ -128,7 +128,7 @@ export default function Settings() {
         <TweakToggle label="Always on top" value={t.alwaysOnTop} onChange={set("alwaysOnTop")} />
         <TweakToggle label="Pin (lock position)" value={t.pinned} onChange={set("pinned")} />
         <TweakToggle label="Close to tray" value={t.closeToTray} onChange={set("closeToTray")} />
-        <TweakToggle label="Pause animation on battery saver" value={t.pauseOnBattery} onChange={set("pauseOnBattery")} />
+        <TweakToggle label="Pause animation on battery" value={t.pauseOnBattery} onChange={set("pauseOnBattery")} />
         {/* Linux publishes no updater artifact — the updater only handles
             AppImages, which the release deliberately doesn't ship. */}
         {!IS_LINUX && (
@@ -238,8 +238,8 @@ export default function Settings() {
                        { value: "rain", label: "Rain" }, { value: "heavy-rain", label: "Heavy rain" },
                        { value: "snow", label: "Snow" }, { value: "sleet", label: "Sleet" },
                        { value: "thunder", label: "Thunderstorm" }, { value: "windy", label: "Windy" },
-                       { value: "icy", label: "Freeze warning" }, { value: "heat", label: "Heat advisory" },
-                       { value: "tornado", label: "Tornado warning" }, { value: "flood", label: "Flood warning" },
+                       { value: "icy", label: "Freezing" }, { value: "heat", label: "Extreme heat" },
+                       { value: "tornado", label: "Tornado" }, { value: "flood", label: "Flood" },
                        { value: "blizzard", label: "Blizzard" },
                      ]} />
         <TweakRadio label="Day / night" value={t.dayNight}

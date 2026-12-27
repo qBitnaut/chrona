@@ -3,6 +3,7 @@
 
 mod actions;
 mod menu;
+mod power;
 mod updater;
 mod weather;
 mod window_fx;
@@ -41,6 +42,7 @@ pub fn run() {
             weather::get_weather,
             weather::refresh_weather,
             weather::geocode_search,
+            power::on_battery,
             actions::show_context_menu,
             actions::reset_position,
             actions::set_widget_size,
@@ -75,7 +77,9 @@ pub fn run() {
                 }
             });
 
-            // background weather refresh (NWS + Open-Meteo)
+            // background weather refresh (NWS + Open-Meteo), seeded with the last
+            // good reading
+            weather::load_cached(&handle);
             weather::spawn_refresh_loop(handle.clone());
 
             // automatic update check (best effort; gated by the autoUpdate setting)
