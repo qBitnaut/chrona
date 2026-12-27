@@ -4,7 +4,7 @@ version = "0.2.1"
 description = "Chrona — a frameless desktop clock + live-weather glass widget"
 authors = ["qBitnaut"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
 
 # The library is what Tauri's (mobile-ready) entrypoint calls into.
 [lib]
