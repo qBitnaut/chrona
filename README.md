@@ -37,14 +37,28 @@ Snapdragon) and run it. Chrona then keeps itself up to date automatically.
 > if it isn't already present. Windows 11 has it built in. Mica needs Windows 11;
 > on Windows 10 the glass falls back to Acrylic automatically.
 
-**Linux (x86_64)** — `chrona-x.y.z-linux-x86_64.tar.gz` on Arch and other
-rolling distros (unpack, run `./install.sh`), or the `.deb` / `.rpm`. Needs
+**Arch / Omarchy** — add this to the end of `/etc/pacman.conf`, then run
+`sudo pacman -Syu chronawidget-bin`. Updates arrive with your system upgrades.
+
+```ini
+[chrona]
+SigLevel = Optional
+Server = https://github.com/qBitnaut/chrona/releases/latest/download
+```
+
+The packages are **unsigned**: you are trusting GitHub, HTTPS and this
+repository's maintainers and CI, and pacman installs what they publish as root.
+On Omarchy, `omarchy refresh pacman` overwrites `pacman.conf`, so re-add the
+stanza afterwards.
+
+**Other Linux (x86_64)** — `chrona-x.y.z-linux-x86_64.tar.gz` on rolling
+distros (unpack, run `./install.sh`), or the `.deb` / `.rpm`. Needs
 `webkit2gtk-4.1`, `gtk3`, and `libayatana-appindicator` for the tray.
 
 > **Wayland:** the compositor draws the glass, not the app — Mica and Acrylic
 > are Windows features. The tarball ships `hyprland-chrona.lua` to append to
 > `~/.config/hypr/hyprland.lua`; without it the card renders flat grey. Window
-> position, always-on-top, and auto-update don't apply on Linux — see the
+> position, always-on-top, and in-app auto-update don't apply on Linux — see the
 > tarball's README.
 
 ## Using Chrona

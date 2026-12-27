@@ -140,8 +140,9 @@ blur on Linux.
 - **Always on top / Pin** are no-ops. Use a Hyprland \`pin\` rule instead.
 - **No manual refresh button** (it depends on a hover state WebKitGTK does not
   release on Wayland). Weather still refreshes on its interval.
-- **No auto-update on Linux.** The updater only handles AppImages, which this
-  build deliberately does not ship. Turn Automatic updates off in Settings.
+- **No in-app auto-update on Linux.** The updater only handles AppImages, which
+  this build deliberately does not ship. On Arch, the pacman repo described in
+  the project README updates it along with the system.
 EOF
 
 mkdir -p "$out"

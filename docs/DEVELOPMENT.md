@@ -72,6 +72,7 @@ src-tauri/
   tauri.conf.json                window config, bundle, updater
   capabilities/default.json      IPC permissions
 scripts/package-linux.sh         Linux tarball for rolling distros
+packaging/arch/                  PKGBUILD + pacman repo build
 .github/workflows/release.yml    tagged-release build + publish
 ```
 
@@ -130,7 +131,39 @@ git push origin v0.1.1
 The workflow builds three matrix entries — Windows x64, Windows ARM64, and
 Linux x86_64 — signs the bundles with the updater key, and publishes a GitHub
 Release: NSIS installers, `.deb` / `.rpm`, a plain Linux tarball, and
-`latest.json`.
+`latest.json`. An `arch` job then adds the Arch package and pacman database.
+
+The release is created as a **pre-release** and only the final `publish` job
+marks it latest, so `releases/latest/download/` never points at a half-filled
+release. If any job fails, the run is red, the release stays a pre-release and
+users stay on the previous version. Re-run the failed jobs, or promote by hand:
+`gh release edit vX.Y.Z --prerelease=false --latest` (without the Arch assets
+this breaks `pacman -Syu` for anyone using the repo).
+
+A manual (`workflow_dispatch`) run from a branch builds everything and
+publishes nothing.
+
+### Arch package
+
+`packaging/arch/build.sh [out-dir]` builds `chronawidget-bin` from the committed
+`HEAD` with `makepkg`, then runs `repo-add`. It takes the version from
+`package.json`, installs nothing, and produces the package plus `chrona.db` and
+`chrona.files`. CI runs it in an `archlinux:base-devel` container. Needs `bun`,
+`cargo`, `webkit2gtk-4.1` and `gtk3`.
+
+Users add the repo to `/etc/pacman.conf`:
+
+```ini
+[chrona]
+SigLevel = Optional
+Server = https://github.com/qBitnaut/chrona/releases/latest/download
+```
+
+`SigLevel = Optional` is required because nothing is signed. Integrity rests on
+HTTPS and on control of the GitHub repository: whoever can upload a release
+asset can run code as root on subscribers' machines. To ship a packaging-only
+fix, bump the app version; replacing a package under the same version leaves
+stale copies in pacman caches.
 
 The Linux entry runs on `ubuntu-22.04` deliberately: its glibc is old enough
 that the tarball still runs on rolling distros like Arch. It does **not** build

@@ -4,6 +4,10 @@ name: Release
 # the Linux bundles, sign them for the updater, and publish a GitHub Release
 # with a single `latest.json` whose per-platform entries let each machine
 # auto-update to the right build.
+#
+# The release is created as a pre-release, so `releases/latest` (the Windows
+# updater and the pacman repo) stays on the previous version until every build,
+# the Arch one included, has uploaded. `publish` then promotes it.
 on:
   push:
     tags:
@@ -88,8 +92,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Chrona ${{ github.ref_name }}"
+          # empty on a manual run from a branch: build only, publish nothing
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Chrona {0}', github.ref_name) || '' }}
           releaseBody: |
             Chrona — a frameless desktop clock + live-weather glass widget.
 
@@ -102,20 +107,32 @@ jobs:
             Once installed, Chrona keeps itself up to date automatically.
 
             ## Linux (x86_64)
-            - **Arch and other rolling distros**: `chrona-*-linux-x86_64.tar.gz` —
-              unpack and run `./install.sh`. Links against your system
-              WebKitGTK, which is what a current Wayland stack wants.
+            - **Arch / Omarchy**: add this to the end of `/etc/pacman.conf`,
+              then run `sudo pacman -Syu chronawidget-bin`. Updates arrive with
+              your normal system upgrades.
+
+              ```ini
+              [chrona]
+              SigLevel = Optional
+              Server = https://github.com/qBitnaut/chrona/releases/latest/download
+              ```
+
+              The packages are **unsigned**: you are trusting GitHub, HTTPS and
+              this repository's maintainers and CI, and pacman installs what
+              they publish as root.
+            - **Other rolling distros**: `chrona-*-linux-x86_64.tar.gz` —
+              unpack and run `./install.sh`.
             - **Debian / Fedora**: `.deb` / `.rpm`.
 
-            Linux builds do not auto-update — turn Automatic updates off in
-            Settings and grab a new release when you want one.
+            Apart from the Arch repo, Linux builds do not update themselves —
+            grab a new release when you want one.
 
             On Wayland the compositor supplies the glass, not the app. Hyprland
             users: append the bundled `hyprland-chrona.lua` to
             `~/.config/hypr/hyprland.lua`, or the card renders flat grey. The
             tarball's README lists the other Linux limitations.
           releaseDraft: false
-          prerelease: false
+          prerelease: true
           includeUpdaterJson: true
           args: ${{ matrix.bundles }} --target ${{ matrix.target }}
 
@@ -126,3 +143,54 @@ jobs:
         run: |
           tarball="$(scripts/package-linux.sh dist-linux)"
           gh release upload "${{ github.ref_name }}" "$tarball" --clobber
+
+  arch:
+    needs: release
+    # still build if another platform failed; `publish` is what holds back
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # built natively on Arch, against the WebKitGTK its users actually have
+    container: archlinux:base-devel
+    steps:
+      # before checkout, so that it produces a real git repository
+      - name: Install build dependencies
+        run: pacman -Syu --noconfirm --needed git github-cli bun rust webkit2gtk-4.1 gtk3
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -qF "\"version\": \"${GITHUB_REF_NAME#v}\"" package.json
+
+      - name: Build package and repo database
+        run: |
+          useradd -m builder
+          cp -a . /home/builder/chrona
+          chown -R builder: /home/builder/chrona
+          runuser -u builder -- /home/builder/chrona/packaging/arch/build.sh /home/builder/dist
+
+      - name: Upload to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd /home/builder/dist
+          # package first, so the database never names a file that is not there
+          gh release upload "$GITHUB_REF_NAME" ./*.pkg.tar.zst --clobber
+          gh release upload "$GITHUB_REF_NAME" chrona.db chrona.files --clobber
+
+  publish:
+    needs: [release, arch]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote to latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest

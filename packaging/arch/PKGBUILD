@@ -1,0 +1,49 @@
+# Maintainer: qBitnaut <https://github.com/qBitnaut>
+#
+# The "-bin" name is historical: this builds from source. It is kept so that
+# existing installs upgrade, and because plain "chrona" on the AUR is an
+# unrelated project.
+pkgname=chronawidget-bin
+pkgver=0.2.1 # overwritten from package.json by build.sh
+pkgrel=1
+pkgdesc='Frameless desktop clock + live-weather glass widget'
+arch=('x86_64')
+url='https://github.com/qBitnaut/chrona'
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3')
+makedepends=('bun' 'cargo')
+optdepends=('libayatana-appindicator: system tray icon')
+provides=('chrona')
+conflicts=('chrona-bin' 'chrona')
+# !lto: makepkg's -flto breaks the link of the C code inside `ring` (rustls)
+options=('!lto' '!debug')
+# build.sh drops a local archive of this name here, which makepkg prefers
+source=("chrona-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "chrona-$pkgver"
+  export CARGO_TARGET_DIR="$PWD/src-tauri/target"
+  bun install --frozen-lockfile
+  # through the Tauri CLI, not bare cargo, so the frontend gets embedded
+  bun run tauri build --no-bundle -- --locked
+}
+
+package() {
+  cd "chrona-$pkgver"
+  # the tarball script owns the .desktop file, icons, README and Hyprland rules
+  local name="chrona-$pkgver-linux-x86_64"
+  CHRONA_BIN="$PWD/src-tauri/target/release/chrona" scripts/package-linux.sh "$srcdir"
+  tar -C "$srcdir" -xzf "$srcdir/$name.tar.gz"
+  local from="$srcdir/$name"
+
+  install -Dm755 "$from/chrona" "$pkgdir/usr/bin/chrona"
+  install -Dm644 "$from/chrona.desktop" "$pkgdir/usr/share/applications/chrona.desktop"
+  local s
+  for s in 32 128 512; do
+    install -Dm644 "$from/icons/${s}x${s}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/chrona.png"
+  done
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" \
+    "$from/README.md" "$from/hyprland-chrona.lua"
+}
