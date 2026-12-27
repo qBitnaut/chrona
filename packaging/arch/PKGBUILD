@@ -4,7 +4,7 @@
 # existing installs upgrade, and because plain "chrona" on the AUR is an
 # unrelated project.
 pkgname=chronawidget-bin
-pkgver=0.2.2 # overwritten from package.json by build.sh
+pkgver=0.2.3 # overwritten from package.json by build.sh
 pkgrel=1
 pkgdesc='Frameless desktop clock + live-weather glass widget'
 arch=('x86_64')
